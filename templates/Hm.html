@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amazon‑style Search UI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  
+</head>
+<body>
+  <header class="header">
+    <div class="topbar">
+      <a class="logo" href="#" aria-label="Amazon home">
+        <span class="mark"></span>
+        Amazon
+      </a>
+      <div id="searchForm" class="searchbar">
+        <select id="categorySelect" aria-label="Category">
+          <option value="all">All</option>
+          <option value="Electronics">Electronics</option>
+          <option value="Home">Home</option>
+          <option value="Books">Books</option>
+          <option value="Toys">Toys</option>
+          <option value="Fashion">Fashion</option>
+        </select>
+        <input id="searchInput" type="search" placeholder="Search Amazon" aria-label="Search" />
+        <button class="btn" type="button" onclick="applyFilters()">🔍</button>
+      </div>
+      <div class="top-actions">
+        <span class="chip">Hello, sign in</span>
+        <span>Orders</span>
+        <span>Cart 🛒</span>
+      </div>
+    </div>
+    <nav class="subnav" aria-label="Secondary">
+      <a href="#">Today's Deals</a>
+      <a href="#">Customer Service</a>
+      <a href="#">New Releases</a>
+      <a href="#">Best Sellers</a>
+      <a href="#">Gift Ideas</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Sidebar Filters -->
+    <aside class="sidebar" aria-label="Filters">
+      <div class="filter-group">
+        <h4>Delivery</h4>
+        <label><input type="checkbox" id="primeOnly"/> Prime eligible</label>
+        <label><input type="checkbox" id="inStockOnly"/> In stock</label>
+      </div>
+      <div class="filter-group">
+        <h4>Category</h4>
+        <label><input type="checkbox" name="cat" value="Electronics"/> Electronics</label>
+        <label><input type="checkbox" name="cat" value="Home"/> Home</label>
+        <label><input type="checkbox" name="cat" value="Books"/> Books</label>
+        <label><input type="checkbox" name="cat" value="Toys"/> Toys</label>
+        <label><input type="checkbox" name="cat" value="Fashion"/> Fashion</label>
+      </div>
+      <div class="filter-group">
+        <h4>Brand</h4>
+        <label><input type="checkbox" name="brand" value="Apex"/> Apex</label>
+        <label><input type="checkbox" name="brand" value="Nimbus"/> Nimbus</label>
+        <label><input type="checkbox" name="brand" value="ZenTech"/> ZenTech</label>
+        <label><input type="checkbox" name="brand" value="HomePro"/> HomePro</label>
+        <label><input type="checkbox" name="brand" value="PaperMint"/> PaperMint</label>
+      </div>
+      <div class="filter-group">
+        <h4>Price</h4>
+        <div style="display:flex;justify-content:space-between;gap:8px">
+          <input id="minPrice" type="number" placeholder="Min" min="0" />
+          <input id="maxPrice" type="number" placeholder="Max" min="0" />
+        </div>
+        <button class="apply-btn" onclick="applyFilters(event)">Apply</button>
+      </div>
+      <div class="filter-group">
+        <h4>Rating</h4>
+        <label><input type="radio" name="rating" value="4"/> 4★ & up</label>
+        <label><input type="radio" name="rating" value="3"/> 3★ & up</label>
+        <label><input type="radio" name="rating" value="2"/> 2★ & up</label>
+        <label><input type="radio" name="rating" value="1"/> 1★ & up</label>
+        <label><input type="radio" name="rating" value="0" checked/> Any rating</label>
+      </div>
+      <div class="filter-group">
+        <h4>Clear</h4>
+        <button class="apply-btn" onclick="resetFilters()">Reset all</button>
+      </div>
+    </aside>
+
+    <!-- Results -->
+    <section>
+      <div class="results-header">
+        <div class="breadcrumbs">
+          Results for <strong id="queryLabel">All</strong> · <span id="count">0</span> items
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <label class="sr" for="sortSelect">Sort by</label>
+          <select id="sortSelect" onchange="applyFilters(event)">
+            <option value="relevance">Sort: Relevance</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+            <option value="rating-desc">Avg. Customer Review</option>
+            <option value="newest">Newest Arrivals</option>
+          </select>
+          <button class="view-chip" onclick="toggleView()" id="viewBtn" aria-pressed="false">Grid view</button>
+        </div>
+      </div>
+
+      <div id="results" class="grid" aria-live="polite"></div>
+
+      <nav class="pagination" aria-label="Pagination" id="pagination"></nav>
+    </section>
+  </main>
+  
+  <!-- Inline JS -->
+  <script>
+  document.addEventListener("DOMContentLoaded", () => {
+  // Automatic fetch without user input
+  fetchMovies();
+});
+async function fetchMovies(query = "") {
+  console.log("fetchMovies sending query:", query);
+  const response = await fetch("/movies", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query })
+  });
+  const data = await response.json();
+  console.log("Raw fetch data:", data);
+  renderResults(data);
+}
+
+function renderResults(branch_products) {
+  console.log("Movies received (inside renderResults):", branch_products);
+
+  if (branch_products.results) {
+    branch_products = branch_products.results;
+  }
+
+  const list = document.getElementById("results");
+  list.innerHTML = "";
+
+  document.getElementById("count").textContent = branch_products.length;
+  const q = document.getElementById("searchInput").value.trim();
+  document.getElementById("queryLabel").textContent = q || "All";
+
+  if (!branch_products || branch_products.length === 0) {
+    list.innerHTML = "<p>No results found</p>";
+    return;
+  }
+
+  const template = document.getElementById("cardTemplate");
+
+  branch_products.forEach(item => {
+    // Clone the card template
+    const clone = template.content.cloneNode(true);
+
+    // Fill in the details
+    clone.querySelector(".title").textContent = item.product_name;
+    clone.querySelector(".price").textContent = `$${item.price}`;
+    clone.querySelector(".muted.ship").textContent = item.branch_name;
+
+    // Optionally, you can handle Prime badge or rating here if you have that info
+    // e.g., clone.querySelector(".prime-badge").style.display = item.prime ? "inline-block" : "none";
+
+    // Append the clone to the results container
+    list.appendChild(clone);
+  });
+}
+
+// Keep applyFilters outside renderResults
+function applyFilters(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const q = document.getElementById("searchInput").value.trim();
+  console.log("applyFilters → searching for:", q);
+  fetchMovies(q);
+}
+</script>
+
+  <template id="cardTemplate">
+    <article class="card">
+      <div class="imgbox" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="14" rx="2"></rect>
+          <path d="M3 13l4-4 4 4 4-4 4 4"></path>
+          <path d="M2 20h20"></path>
+        </svg>
+      </div>
+      <div class="content">
+        <div class="title"></div>
+        <div class="rating"><span class="stars"></span> <span class="muted count"></span></div>
+        <div><span class="price"></span> <span class="badge prime-badge" style="display:none">Prime</span></div>
+        <div class="muted ship"></div>
+        <div class="cta">
+          <button class="btn">Add to Cart</button>
+          <button class="btn primary">Buy Now</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+</body>
+</html>
